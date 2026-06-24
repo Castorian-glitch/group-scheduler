@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Group session scheduler</title>
+<style>
+  :root {
+    --bg: #faf9f6;
+    --card-bg: #ffffff;
+    --secondary-bg: #f1efe8;
+    --border: #d3d1c7;
+    --text: #2c2c2a;
+    --text-secondary: #5f5e5a;
+    --text-tertiary: #888780;
+    --accent: #185fa5;
+    --accent-bg: #e6f1fb;
+    --warning: #854f0b;
+    --danger: #993c1d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --card-bg: #242422;
+      --secondary-bg: #2c2c2a;
+      --border: #444441;
+      --text: #f1efe8;
+      --text-secondary: #b4b2a9;
+      --text-tertiary: #888780;
+      --accent: #85b7eb;
+      --accent-bg: #042c53;
+      --warning: #fac775;
+      --danger: #f0997b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 2rem 1rem 4rem;
+    line-height: 1.6;
+  }
+  .container { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 0.25rem; }
+  .subtitle { color: var(--text-secondary); font-size: 14px; margin: 0 0 2rem; }
+  label { font-size: 13px; color: var(--text-secondary); display: block; margin-bottom: 4px; }
+  input, select, button {
+    font-family: inherit;
+    font-size: 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card-bg);
+    color: var(--text);
+    padding: 8px 10px;
+  }
+  input[type="checkbox"] { width: auto; padding: 0; }
+  button {
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: var(--secondary-bg); }
+  button:active { transform: scale(0.98); }
+  .primary-btn {
+    background: var(--accent-bg);
+    color: var(--accent);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 1.5rem; }
+  .section-title { font-weight: 600; margin: 0 0 8px; }
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  #peopleList { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1.5rem; }
+  .person-card { background: var(--secondary-bg); border-radius: 12px; padding: 12px 16px; }
+  .person-card-header { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .p-name { flex: 1; font-weight: 600; }
+  .p-weekdays { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .wd-label { display: flex; align-items: center; gap: 4px; font-size: 13px; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 3px 8px; cursor: pointer; }
+  .parity-row { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .blackout-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .blackout-row input { flex: 1; }
+  .small-btn { font-size: 12px; padding: 4px 8px; }
+  .prefs-box { background: var(--secondary-bg); border-radius: 12px; padding: 1rem; margin-bottom: 1.5rem; }
+  .mode-row, .spacing-row { display: flex; gap: 6px; margin-bottom: 8px; }
+  .mode-row button, .spacing-row button { flex: 1; }
+  .active-toggle { border-color: var(--accent) !important; color: var(--accent) !important; border-width: 1.5px; }
+  #fixedOptions, #flexOptions { display: none; margin-bottom: 12px; }
+  .inline-fields { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  #prefWeekdays { display: flex; gap: 6px; flex-wrap: wrap; }
+  #results { margin-top: 1.5rem; }
+  .result-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 1rem; }
+  .result-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; text-align: center; }
+  .result-card .date-label { font-weight: 600; margin: 4px 0 0; }
+  .warning-text { font-size: 13px; color: var(--warning); }
+  .error-text { font-size: 13px; color: var(--danger); }
+  .muted-text { font-size: 13px; color: var(--text-secondary); }
+  footer { text-align: center; color: var(--text-tertiary); font-size: 12px; margin-top: 3rem; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Group session scheduler</h1>
+  <p class="subtitle">Add each person's restrictions and your scheduling preferences to get proposed dates.</p>
+
+  <div class="row">
+    <div>
+      <label for="rangeStart">Start date</label>
+      <input type="date" id="rangeStart" style="width:100%">
+    </div>
+    <div>
+      <label for="rangeEnd">End date</label>
+      <input type="date" id="rangeEnd" style="width:100%">
+    </div>
+  </div>
+
+  <div class="section-header">
+    <p class="section-title">Restrictions</p>
+    <button id="addPersonBtn">+ Add person</button>
+  </div>
+  <div id="peopleList"></div>
+
+  <p class="section-title">Preferences</p>
+  <div class="prefs-box">
+    <div style="margin-bottom:12px">
+      <label for="targetCount">Number of sessions wanted</label>
+      <input type="number" id="targetCount" min="1" value="6" style="width:80px">
+    </div>
+
+    <div style="margin-bottom:12px">
+      <label>Should every session land on the same day/interval?</label>
+      <div class="mode-row">
+        <button class="mode-btn" data-mode="fixed">Fixed pattern</button>
+        <button class="mode-btn" data-mode="flexible">Flexible dates</button>
+      </div>
+    </div>
+
+    <div id="fixedOptions">
+      <div class="inline-fields">
+        <div>
+          <label for="fixedWeekday">Weekday</label>
+          <select id="fixedWeekday"></select>
+        </div>
+        <div>
+          <label for="fixedInterval">Every</label>
+          <select id="fixedInterval">
+            <option value="1">week</option>
+            <option value="2" selected>2 weeks</option>
+            <option value="3">3 weeks</option>
+            <option value="4">4 weeks</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div id="flexOptions">
+      <div style="margin-bottom:10px">
+        <label>Spacing rule</label>
+        <div class="spacing-row">
+          <button class="spacing-btn" data-spacing="interval">Simple interval</button>
+          <button class="spacing-btn" data-spacing="gap">Min/max gap (days)</button>
+        </div>
+      </div>
+      <div id="flexInterval" style="display:none">
+        <label for="flexIntervalWeeks">Target every</label>
+        <select id="flexIntervalWeeks">
+          <option value="1">week</option>
+          <option value="2" selected>2 weeks</option>
+          <option value="3">3 weeks</option>
+          <option value="4">4 weeks</option>
+        </select>
+      </div>
+      <div id="flexGap" style="display:none">
+        <div class="inline-fields">
+          <div>
+            <label for="gapMin">Min gap (days)</label>
+            <input type="number" id="gapMin" min="1" value="10" style="width:70px">
+          </div>
+          <div>
+            <label for="gapMax">Max gap (days)</label>
+            <input type="number" id="gapMax" min="1" value="21" style="width:70px">
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label>Preferred weekdays, in order (optional)</label>
+        <div id="prefWeekdays"></div>
+      </div>
+    </div>
+  </div>
+
+  <button id="computeBtn" class="primary-btn" style="width:100%">Propose dates</button>
+  <div id="results"></div>
+
+  <footer>Runs entirely in your browser — nothing is sent anywhere.</footer>
+</div>
+
+<script>
+const WEEKDAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let pid = 0;
+let mode = null;
+let spacing = null;
+let prefOrder = [];
+
+function personTemplate(id){
+  return `<div class="person-card" data-id="${id}">
+    <div class="person-card-header">
+      <input type="text" placeholder="Name" class="p-name" value="Person ${id}">
+      <button class="p-remove small-btn" aria-label="Remove person">x</button>
+    </div>
+    <label>Can't do these weekdays</label>
+    <div class="p-weekdays">
+      ${WEEKDAYS.map((d,i)=>`<label class="wd-label"><input type="checkbox" class="wd-check" data-wd="${i}">${d}</label>`).join('')}
+    </div>
+    <div class="parity-row">
+      <span class="muted-text">Week parity</span>
+      <select class="p-parity">
+        <option value="none">No restriction</option>
+        <option value="odd">Can't do odd weeks</option>
+        <option value="even">Can't do even weeks</option>
+      </select>
+    </div>
+    <label>Blocked date ranges (e.g. travel, holidays)</label>
+    <div class="p-blackouts"></div>
+    <button class="p-addblackout small-btn">+ Add blocked range</button>
+  </div>`;
+}
+
+function blackoutRow(){
+  return `<div class="blackout-row">
+    <input type="date" class="bo-start">
+    <span class="muted-text">to</span>
+    <input type="date" class="bo-end">
+    <button class="bo-remove small-btn" aria-label="Remove range">x</button>
+  </div>`;
+}
+
+function addPerson(){
+  pid++;
+  const id = pid;
+  const div = document.createElement('div');
+  div.innerHTML = personTemplate(id);
+  document.getElementById('peopleList').appendChild(div.firstElementChild);
+  wirePersonCard(id);
+}
+
+function wirePersonCard(id){
+  const card = document.querySelector(`.person-card[data-id="${id}"]`);
+  card.querySelector('.p-remove').onclick = () => card.remove();
+  card.querySelector('.p-addblackout').onclick = () => {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = blackoutRow();
+    const row = wrap.firstElementChild;
+    card.querySelector('.p-blackouts').appendChild(row);
+    row.querySelector('.bo-remove').onclick = () => row.remove();
+  };
+}
+
+document.getElementById('addPersonBtn').onclick = addPerson;
+addPerson();
+addPerson();
+
+const today = new Date();
+const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+const end = new Date(today.getFullYear(), 11, 21);
+document.getElementById('rangeStart').value = start.toISOString().slice(0,10);
+document.getElementById('rangeEnd').value = end.toISOString().slice(0,10);
+
+const fixedWeekdaySel = document.getElementById('fixedWeekday');
+WEEKDAYS.forEach((d,i)=>{
+  const opt = document.createElement('option');
+  opt.value = i; opt.textContent = d;
+  fixedWeekdaySel.appendChild(opt);
+});
+
+function renderPrefWeekdays(){
+  const wrap = document.getElementById('prefWeekdays');
+  wrap.innerHTML = WEEKDAYS.map((d,i)=>{
+    const rank = prefOrder.indexOf(i);
+    return `<button class="pref-wd-btn small-btn ${rank>-1?'active-toggle':''}" data-wd="${i}">${d}${rank>-1 ? ' '+(rank+1) : ''}</button>`;
+  }).join('');
+  wrap.querySelectorAll('.pref-wd-btn').forEach(btn=>{
+    btn.onclick = () => {
+      const wd = parseInt(btn.dataset.wd);
+      const idx = prefOrder.indexOf(wd);
+      if(idx>-1) prefOrder.splice(idx,1);
+      else prefOrder.push(wd);
+      renderPrefWeekdays();
+    };
+  });
+}
+renderPrefWeekdays();
+
+document.querySelectorAll('.mode-btn').forEach(btn=>{
+  btn.onclick = () => {
+    mode = btn.dataset.mode;
+    document.querySelectorAll('.mode-btn').forEach(b=> b.classList.toggle('active-toggle', b===btn));
+    document.getElementById('fixedOptions').style.display = mode==='fixed' ? 'block':'none';
+    document.getElementById('flexOptions').style.display = mode==='flexible' ? 'block':'none';
+  };
+});
+
+document.querySelectorAll('.spacing-btn').forEach(btn=>{
+  btn.onclick = () => {
+    spacing = btn.dataset.spacing;
+    document.querySelectorAll('.spacing-btn').forEach(b=> b.classList.toggle('active-toggle', b===btn));
+    document.getElementById('flexInterval').style.display = spacing==='interval' ? 'block':'none';
+    document.getElementById('flexGap').style.display = spacing==='gap' ? 'block':'none';
+  };
+});
+
+function isoWeek(date){
+  const dt = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = (dt.getUTCDay() + 6) % 7;
+  dt.setUTCDate(dt.getUTCDate() - dayNum + 3);
+  const firstThursday = new Date(Date.UTC(dt.getUTCFullYear(),0,4));
+  const weekNum = 1 + Math.round(((dt - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay()+6)%7)) / 7);
+  return weekNum;
+}
+
+function collectPeople(){
+  const cards = document.querySelectorAll('.person-card');
+  const data = [];
+  cards.forEach(card => {
+    const name = card.querySelector('.p-name').value.trim() || 'Unnamed';
+    const excludedWd = [...card.querySelectorAll('.wd-check')].filter(c=>c.checked).map(c=>parseInt(c.dataset.wd));
+    const parity = card.querySelector('.p-parity').value;
+    const blackouts = [...card.querySelectorAll('.blackout-row')].map(row => {
+      const s = row.querySelector('.bo-start').value;
+      const e = row.querySelector('.bo-end').value;
+      return s && e ? {start: new Date(s), end: new Date(e)} : null;
+    }).filter(Boolean);
+    data.push({name, excludedWd, parity, blackouts});
+  });
+  return data;
+}
+
+function dateOk(date, person){
+  const wd = (date.getDay() + 6) % 7;
+  if(person.excludedWd.includes(wd)) return false;
+  const wk = isoWeek(date);
+  if(person.parity === 'odd' && wk % 2 === 1) return false;
+  if(person.parity === 'even' && wk % 2 === 0) return false;
+  for(const b of person.blackouts){
+    if(date >= b.start && date <= b.end) return false;
+  }
+  return true;
+}
+
+function fmt(date){
+  return date.toLocaleDateString(undefined, {weekday:'short', year:'numeric', month:'short', day:'numeric'});
+}
+
+function dayDiff(a,b){ return Math.round((b-a)/86400000); }
+
+function computeFixed(valid, startD, endD){
+  const weekday = parseInt(fixedWeekdaySel.value);
+  const intervalWeeks = parseInt(document.getElementById('fixedInterval').value);
+  const validSet = new Set(valid.map(d=>d.toDateString()));
+  let cursor = new Date(startD);
+  while((cursor.getDay()+6)%7 !== weekday) cursor.setDate(cursor.getDate()+1);
+  const matches = [];
+  while(cursor <= endD){
+    if(validSet.has(cursor.toDateString())) matches.push(new Date(cursor));
+    cursor.setDate(cursor.getDate() + intervalWeeks*7);
+  }
+  return matches;
+}
+
+function computeFlexible(valid, target){
+  let sorted = [...valid];
+  if(prefOrder.length){
+    sorted.sort((a,b)=>{
+      const ra = prefOrder.indexOf((a.getDay()+6)%7);
+      const rb = prefOrder.indexOf((b.getDay()+6)%7);
+      const sa = ra===-1?99:ra, sb = rb===-1?99:rb;
+      if(sa!==sb) return sa-sb;
+      return a-b;
+    });
+  }
+  let minGap;
+  if(spacing==='gap'){
+    minGap = parseInt(document.getElementById('gapMin').value)||1;
+  } else {
+    const weeks = parseInt(document.getElementById('flexIntervalWeeks').value);
+    minGap = weeks*7 - 3;
+  }
+  const picked = [];
+  for(const candidate of sorted){
+    if(picked.length >= target) break;
+    const okGap = picked.every(p => Math.abs(dayDiff(p,candidate)) >= minGap);
+    if(!okGap) continue;
+    picked.push(candidate);
+  }
+  picked.sort((a,b)=>a-b);
+  return picked;
+}
+
+document.getElementById('computeBtn').onclick = () => {
+  const peopleData = collectPeople();
+  const startD = new Date(document.getElementById('rangeStart').value);
+  const endD = new Date(document.getElementById('rangeEnd').value);
+  const target = parseInt(document.getElementById('targetCount').value) || 1;
+  const out = document.getElementById('results');
+
+  if(peopleData.length === 0){
+    out.innerHTML = `<p class="muted-text">Add at least one person first.</p>`;
+    return;
+  }
+  if(!mode){
+    out.innerHTML = `<p class="error-text">Pick fixed pattern or flexible dates first.</p>`;
+    return;
+  }
+  if(mode==='flexible' && !spacing){
+    out.innerHTML = `<p class="error-text">Pick a spacing rule for flexible mode first.</p>`;
+    return;
+  }
+
+  const valid = [];
+  for(let dt = new Date(startD); dt <= endD; dt.setDate(dt.getDate()+1)){
+    const cur = new Date(dt);
+    if(peopleData.every(p => dateOk(cur, p))) valid.push(new Date(cur));
+  }
+
+  if(valid.length === 0){
+    out.innerHTML = `<p class="error-text">No date in the range satisfies everyone's restrictions.</p>`;
+    return;
+  }
+
+  let result;
+  if(mode==='fixed') result = computeFixed(valid, startD, endD);
+  else result = computeFlexible(valid, target);
+
+  const short = result.length < target;
+  out.innerHTML = `
+    <p class="section-title">${mode==='fixed' ? 'Matching dates on your fixed pattern' : 'Proposed dates'}</p>
+    <div class="result-grid">
+      ${result.map(p => `<div class="result-card"><p class="date-label">${fmt(p)}</p></div>`).join('')}
+    </div>
+    ${short ? `<p class="warning-text">Only found ${result.length} of the ${target} sessions you wanted with these restrictions${mode==='fixed' ? ' on this weekday/interval' : ''}. Widen the date range, relax a restriction, or loosen spacing to get more.</p>`
+      : `<p class="muted-text">${valid.length} date(s) in total satisfy everyone's restrictions in this range.</p>`}
+  `;
+};
+</script>
+</body>
+</html>
